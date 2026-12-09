@@ -114,7 +114,7 @@ $('#chips').innerHTML = samples.map((s, i) => `<button data-i="${i}">${i === 3 ?
 $('#chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('#in').value = samples[b.dataset.i]; draw(); } };
 $('#keys').innerHTML = F.letters.map((l, i) => `<div class="key"><span class="g">${l.key}</span><kbd>${l.key}</kbd><b>${l.words.map(esc).join(' · ')}</b><small>${String(i + 1).padStart(2, '0')} · ${l.born}세대~</small></div>`).join('');
 $('#words').innerHTML = '<tr><th>한글로 치면</th><th>점 섬의 말</th><th>a–j로 치면</th><th>획</th></tr>' + F.words.map(w => `<tr><td class="ko">${esc(w.ko)}</td><td class="gl">${esc(w.ko)}</td><td class="k">${w.keys}</td><td class="k">${esc(w.msg.replace(/\./g, '·'))}</td></tr>`).join('');
-$('#note').innerHTML = `<b>만든 방법</b> — 점 섬 3 ${F.gen}세대에 쓰인 서로 다른 글자 ${F.letters.length}개를 3×3 점 위치 그대로 외곽선으로 바꿨다. 획 굵기와 둥근 끝만 정했고, 모양·순서·조합은 AI가 정한 그대로다. 운영이 계속되는 동안 글자가 바뀌므로, 최종 글꼴은 발표 1주 전 세대로 다시 뽑는다 (tools/make_font.py).`;
+$('#note').innerHTML = `<b>만든 방법</b> — 점 섬 3 ${F.gen}세대에 쓰인 서로 다른 글자 ${F.letters.length}개를 3×3 점 위치 그대로 외곽선으로 바꿨다. 획 굵기와 둥근 끝만 정했고, 모양·순서·조합은 AI가 정한 그대로다. 운영이 계속되는 동안 글자가 바뀌므로, 최종 글꼴은 발표 전날 세대로 다시 뽑는다 (tools/make_font.py).`;
 })();
 </script>
 </body>
