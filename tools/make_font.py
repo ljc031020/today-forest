@@ -3,7 +3,8 @@
 점 섬의 한 세대를 골라, 그 세대에 쓰인 글자를 그대로 글꼴로 만든다. 모양은 손대지 않는다.
   - 글자 하나하나: a, b, c … (태어난 순서) 에 들어간다
   - 말 12개: 한글로 '숲', '나무', '큰 불' … 을 치면 합자(liga)로 점 섬의 말이 나온다
-  - 그 밖의 한글 음절(숲·나무 등을 이루는 17자)은 빈 3×3 점으로 나온다 = 아직 뜻이 없는 자리
+  - 한 글자 말(숲·물·불·산·집)은 합자 없이 바로 나온다 — 합자를 안 켜는 앱에서도
+  - 여러 글자 말을 이루는 나머지 음절은 혼자 치면 빈 3×3 점 = 아직 뜻이 없는 자리
 
 두 가지 굵기 대신 두 가지 모양:
   Line — 획만
@@ -117,11 +118,6 @@ def build(style, gen, at, words, marks, out):
         names.append(n); glyphs[n] = outline(m, grid); adv[n] = ADV
         cmap[ord(letters[i])] = n
         cmap[ord(letters[i].upper())] = n
-    # 빈 자리: 말을 이루는 한글 음절
-    sylls = sorted(set(c for en in ORDER for c in KO[en] if c != ' '))
-    for c in sylls:
-        n = f'uni{ord(c):04X}'
-        names.append(n); glyphs[n] = outline('', True); adv[n] = ADV; cmap[ord(c)] = n
     # 말 = 글자들을 옆으로 붙인 겹글리프
     from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
     wname = {}
@@ -134,6 +130,16 @@ def build(style, gen, at, words, marks, out):
             c = GlyphComponent(); c.glyphName = gname[m]; c.x = k * ADV; c.y = 0; c.flags = 0x4 if k == 0 else 0
             g.components.append(c)
         names.append(n); glyphs[n] = g; adv[n] = ADV * len(ms)
+    # 한 글자짜리 말(숲·물·불·산·집)은 합자 없이 바로 그 말로 — 합자를 안 켜는 앱에서도 나오게
+    single = {KO[en]: wname[en] for en in ORDER if len(KO[en]) == 1}
+    for c, n in single.items():
+        cmap[ord(c)] = n
+    # 빈 자리: 여러 글자 말을 이루는 나머지 한글 음절
+    sylls = sorted(set(c for en in ORDER for c in KO[en] if c != ' ' and c not in single))
+    for c in sylls:
+        n = f'uni{ord(c):04X}'
+        names.append(n); glyphs[n] = outline('', True); adv[n] = ADV; cmap[ord(c)] = n
+    gl = lambda c: 'space' if c == ' ' else single.get(c, f'uni{ord(c):04X}')
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(names)
     fb.setupCharacterMap(cmap)
@@ -151,7 +157,9 @@ def build(style, gen, at, words, marks, out):
     # 합자: 긴 것부터
     rules = []
     for en in sorted(ORDER, key=lambda e: -len(KO[e])):
-        seq = ' '.join('space' if c == ' ' else f'uni{ord(c):04X}' for c in KO[en])
+        if len(KO[en]) == 1:
+            continue
+        seq = ' '.join(gl(c) for c in KO[en])
         rules.append(f'  sub {seq} by {wname[en]};')
     body = '\n'.join(rules)
     fea = f"""languagesystem DFLT dflt;
