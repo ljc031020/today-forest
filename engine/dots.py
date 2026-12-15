@@ -26,6 +26,7 @@ DATA = os.environ.get('DOTS_DATA') or os.path.join(R.ROOT, 'docs', 'data', 'dots
 STATE = os.path.join(DATA, 'state.json')
 SUMMARY = os.path.join(DATA, 'summary.json')
 DRY = os.environ.get('DRY') == '1'
+NOISE = float(os.environ.get('DOTS_NOISE', R.NOISE))   # 비교군: DOTS_NOISE=0 (옮겨 적기 실수 없음)
 
 ALL_ISLANDS = {'d1': {'ko': '점 섬 1'}, 'd2': {'ko': '점 섬 2'}, 'd3': {'ko': '점 섬 3'}}
 ACTIVE = os.environ.get('DOTS_ISLANDS', 'd3')   # 본 운영: 점 섬 3만
@@ -210,7 +211,7 @@ def mutate(msg, rnd):
     for m in msg.split():
         ss = []
         for s in m.split('.'):
-            if rnd.random() < R.NOISE:
+            if rnd.random() < NOISE:
                 a, b = s
                 keep, move = (a, b) if rnd.random() < .5 else (b, a)
                 n = rnd.choice([d for d in DOTS if d not in (keep, move)])
