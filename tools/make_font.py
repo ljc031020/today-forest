@@ -1,17 +1,18 @@
 """점 섬 문자 → 글꼴 파일 (TTF)
 
 점 섬의 한 세대를 골라, 그 세대에 쓰인 글자를 그대로 글꼴로 만든다. 모양은 손대지 않는다.
-  - 글자 하나하나: a, b, c … (태어난 순서) 에 들어간다
-  - 말 12개: 한글로 '숲', '나무', '큰 불' … 을 치면 합자(liga)로 점 섬의 말이 나온다
-  - 한 글자 말(숲·물·불·산·집)은 합자 없이 바로 나온다 — 합자를 안 켜는 앱에서도
-  - 여러 글자 말을 이루는 나머지 음절은 혼자 치면 빈 3×3 점 = 아직 뜻이 없는 자리
+  - 말 12개: 한글로 '숲', '나무', '큰 불' … 을 치면 점 섬의 말로 바뀐다 (calt · liga)
+  - 말이 되는 합성어(불바다, 산불, 바닷물 …)는 AI의 말 두 개를 이어 쓴 모양으로 바뀐다
+  - 말로 바뀌는 건 낱말일 때만: 띄어 쓴 말, 또는 말 + 조사(숲에, 불이, 바다에서 …)
+    산책의 '산', 물건의 '물'처럼 다른 낱말 속 음절은 평소 한글 그대로 (KS X 1001 2,350자, Pretendard)
+  - 글자 하나하나는 사용자 영역 U+E000부터 (태어난 순서). 영문 자판은 건드리지 않는다
 
-두 가지 굵기 대신 두 가지 모양:
+두 가지 모양:
   Line — 획만
   Grid — 획 + 3×3 점
 
 사용: python tools/make_font.py [--gen N] [--out docs/font]
-필요: fonttools, skia-pathops
+필요: fonttools, skia-pathops, tools/fonts/hangul-base.ttf (make_hangul_base.py로 한 번 생성)
 """
 import argparse, json, math, os
 from fontTools.fontBuilder import FontBuilder
@@ -24,6 +25,14 @@ ROOT = os.path.dirname(HERE)
 KO = {'forest': '숲', 'tree': '나무', 'water': '물', 'sea': '바다', 'fire': '불', 'big fire': '큰 불', 'volcano': '화산',
       'mountain': '산', 'person': '사람', 'crowd': '군중', 'house': '집', 'village': '마을'}
 ORDER = ['forest', 'tree', 'water', 'sea', 'fire', 'big fire', 'volcano', 'mountain', 'person', 'crowd', 'house', 'village']
+# 말이 되는 합성어: 한글 표기 → 이어 쓸 말 (AI의 조합 방식 그대로 이어 쓰기, 말 하나는 글자 3개까지)
+COMPOUND = {'불바다': ['fire', 'sea'], '물바다': ['water', 'sea'], '바닷물': ['sea', 'water'], '산불': ['mountain', 'fire'],
+            '물불': ['water', 'fire'], '큰불': ['big fire'], '산사람': ['mountain', 'person'], '산마을': ['mountain', 'village'],
+            '나무집': ['tree', 'house']}
+# 말 뒤에 붙어도 말로 바뀌는 조사 (조사 뒤에 한글이 더 이어지면 바뀌지 않음)
+PARTICLES = ['에서', '으로', '에게', '까지', '부터', '처럼', '보다', '마다', '이랑', '하고', '에는', '에도', '이나', '이다', '만큼',
+             '은', '는', '이', '가', '을', '를', '에', '의', '도', '과', '와', '로', '만', '랑', '야']
+PUA = 0xE000
 
 UPM, ADV, SPACE = 1000, 800, 320
 PAD, GAP = 130, 270            # 점 위치: 130, 400, 670
@@ -105,73 +114,91 @@ def snapshot(gen=None):
 
 
 def build(style, gen, at, words, marks, out):
+    from fontTools.ttLib import TTFont
+    from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
     grid = style == 'Grid'
-    letters = 'abcdefghijklmnopqrstuvwxyz'
-    names = ['.notdef', 'space']
-    glyphs, adv, cmap = {}, {}, {32: 'space'}
+    base = TTFont(os.path.join(HERE, 'fonts', 'hangul-base.ttf'))
+    bcmap = base.getBestCmap()
+    names = list(base.getGlyphOrder())
+    glyphs = {n: base['glyf'][n] for n in names}
+    adv = {n: base['hmtx'][n][0] for n in names}
+    cmap = dict(bcmap)
     glyphs['.notdef'] = outline('', True); adv['.notdef'] = ADV
-    glyphs['space'] = TTGlyphPen(None).glyph(); adv['space'] = SPACE
     gname = {}
     for i, m in enumerate(marks):
         n = f'g{i + 1:02d}'
         gname[m] = n
         names.append(n); glyphs[n] = outline(m, grid); adv[n] = ADV
-        cmap[ord(letters[i])] = n
-        cmap[ord(letters[i].upper())] = n
-    # 말 = 글자들을 옆으로 붙인 겹글리프
-    from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
-    wname = {}
-    for en in ORDER:
-        n = 'w_' + en.replace(' ', '')
-        wname[en] = n
-        ms = words[en].split(' ')
+        cmap[PUA + i] = n
+    def comp(n, ms):
         g = Glyph(); g.numberOfContours = -1; g.components = []
         for k, m in enumerate(ms):
             c = GlyphComponent(); c.glyphName = gname[m]; c.x = k * ADV; c.y = 0; c.flags = 0x4 if k == 0 else 0
             g.components.append(c)
         names.append(n); glyphs[n] = g; adv[n] = ADV * len(ms)
-    # 한 글자짜리 말(숲·물·불·산·집)은 합자 없이 바로 그 말로 — 합자를 안 켜는 앱에서도 나오게
-    single = {KO[en]: wname[en] for en in ORDER if len(KO[en]) == 1}
-    for c, n in single.items():
-        cmap[ord(c)] = n
-    # 빈 자리: 여러 글자 말을 이루는 나머지 한글 음절
-    sylls = sorted(set(c for en in ORDER for c in KO[en] if c != ' ' and c not in single))
-    for c in sylls:
+    wname, seqs = {}, []
+    for en in ORDER:
+        n = 'w_' + en.replace(' ', '')
+        wname[en] = n
+        comp(n, words[en].split(' '))
+        seqs.append((KO[en], n))
+    for ko, parts in COMPOUND.items():
+        ms = [m for en in parts for m in words[en].split(' ')]
+        if len(ms) > 3:
+            continue                              # 말은 글자 3개까지 (실험 규칙)
+        n = 'c_' + '_'.join(p.replace(' ', '') for p in parts)
+        if len(parts) == 1:
+            seqs.append((ko, wname[parts[0]])); continue
+        comp(n, ms)
+        seqs.append((ko, n))
+    def gl(c):
+        if c == ' ':
+            return 'space'
         n = f'uni{ord(c):04X}'
-        names.append(n); glyphs[n] = outline('', True); adv[n] = ADV; cmap[ord(c)] = n
-    gl = lambda c: 'space' if c == ' ' else single.get(c, f'uni{ord(c):04X}')
+        assert ord(c) in bcmap, c
+        return n
+    hangul = [n for n in names if n.startswith('uni')]
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(names)
     fb.setupCharacterMap(cmap)
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({n: (adv[n], 0) for n in names})
-    fb.setupHorizontalHeader(ascent=860, descent=-140)
+    fb.setupHorizontalHeader(ascent=952, descent=-241)
     fam = 'Oneul Forest Dots'
     fb.setupNameTable({'familyName': fam, 'styleName': style, 'uniqueFontIdentifier': f'{fam} {style} gen{gen}',
-                       'fullName': f'{fam} {style}', 'psName': f'OneulForestDots-{style}', 'version': f'Version 0.{gen:03d}',
+                       'fullName': f'{fam} {style}', 'psName': f'OneulForestDots-{style}', 'version': f'Version 1.{gen:03d}',
+                       'copyright': 'Glyph shapes: AI agents of Oneul Forest (dot island 3). Hangul: Copyright © 2023 Kil Hyung-jin (Pretendard), SIL OFL 1.1',
                        'designer': '점 섬 3의 AI들 (오늘의 숲) · 정리 이정찬',
-                       'description': f'점 섬 3 {gen}세대에 쓰인 글자를 손대지 않고 옮긴 글꼴. 한글로 숲·나무·물·바다·불·큰 불·화산·산·사람·군중·집·마을을 치면 점 섬의 말이 나온다.'})
-    fb.setupOS2(sTypoAscender=860, sTypoDescender=-140, usWinAscent=900, usWinDescent=160, achVendID='OFST')
+                       'description': f'점 섬 3 {gen}세대에 쓰인 글자를 손대지 않고 옮긴 글꼴. 한글로 숲·나무·물·바다·불·큰 불·화산·산·사람·군중·집·마을과 합성어(불바다·산불·바닷물 등)를 치면 낱말일 때만 점 섬의 말로 바뀐다.',
+                       'licenseDescription': 'SIL Open Font License 1.1', 'licenseInfoURL': 'https://openfontlicense.org'})
+    fb.setupOS2(sTypoAscender=952, sTypoDescender=-241, usWinAscent=980, usWinDescent=260, achVendID='OFST')
     fb.setupPost()
-    fb.setupDummyDSIG() if hasattr(fb, 'setupDummyDSIG') else None
-    # 합자: 긴 것부터
-    rules = []
-    for en in sorted(ORDER, key=lambda e: -len(KO[e])):
-        if len(KO[en]) == 1:
-            continue
-        seq = ' '.join(gl(c) for c in KO[en])
-        rules.append(f'  sub {seq} by {wname[en]};')
-    body = '\n'.join(rules)
-    fea = f"""languagesystem DFLT dflt;
-languagesystem hang dflt;
-lookup WORDS {{
-{body}
-}} WORDS;
-feature liga {{ lookup WORDS; }} liga;
-feature rlig {{ lookup WORDS; }} rlig;
-feature calt {{ lookup WORDS; }} calt;
-"""
-    addOpenTypeFeaturesFromString(fb.font, fea)
+    # 바꾸기 규칙: 긴 것부터, 낱말일 때만
+    parts = [[gl(c) for c in p] for p in PARTICLES]
+    multi = [p for p in parts if len(p) > 1]
+    single = sorted(set(p[0] for p in parts if len(p) == 1))
+    fea = ['languagesystem DFLT dflt;', 'languagesystem hang dflt;',
+           '@H = [' + ' '.join(hangul) + '];', '@P1 = [' + ' '.join(single) + '];']
+    look = []
+    for i, (ko, n) in enumerate(sorted(seqs, key=lambda x: -len(x[0]))):
+        g = [gl(c) for c in ko]
+        L, C = f'L{i:02d}', f'C{i:02d}'
+        fea.append(f'lookup {L} {{ sub {" ".join(g)} by {n}; }} {L};')
+        mk = ' '.join(x + "'" for x in g)
+        mk1 = f"{g[0]}' lookup {L} " + ' '.join(x + "'" for x in g[1:])
+        r = [f'  ignore sub @H {mk};']
+        for p in multi:
+            r.append(f'  ignore sub {mk} {" ".join(p)} @H;')
+            r.append(f'  sub {mk1} {" ".join(p)};')
+        r.append(f'  ignore sub {mk} @P1 @H;')
+        r.append(f'  sub {mk1} @P1;')
+        r.append(f'  ignore sub {mk} @H;')
+        r.append(f'  sub {mk1};')
+        fea.append(f'lookup {C} {{\n' + '\n'.join(r) + f'\n}} {C};')
+        look.append(C)
+    refs = ' '.join(f'lookup {c};' for c in look)
+    fea += [f'feature calt {{ {refs} }} calt;', f'feature liga {{ {refs} }} liga;']
+    addOpenTypeFeaturesFromString(fb.font, '\n'.join(fea))
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, f'OneulForestDots-{style}.ttf')
     fb.save(path)
@@ -189,8 +216,12 @@ def main():
         print('저장', path, os.path.getsize(path), 'bytes')
     letters = 'abcdefghijklmnopqrstuvwxyz'
     info = {'gen': gen, 'at': at,
-            'letters': [{'key': letters[i], 'mark': m, 'born': born[m], 'words': [KO[en] for en in ORDER if m in words[en].split(' ')]} for i, m in enumerate(marks)],
-            'words': [{'ko': KO[en], 'en': en, 'msg': words[en], 'keys': ''.join(letters[marks.index(m)] for m in words[en].split(' '))} for en in ORDER]}
+            'letters': [{'key': letters[i], 'pua': f'U+{PUA + i:04X}', 'mark': m, 'born': born[m], 'words': [KO[en] for en in ORDER if m in words[en].split(' ')]} for i, m in enumerate(marks)],
+            'words': [{'ko': KO[en], 'en': en, 'msg': words[en], 'keys': ''.join(letters[marks.index(m)] for m in words[en].split(' '))} for en in ORDER],
+            'compounds': [{'ko': ko, 'parts': [KO[en] for en in parts], 'msg': ' '.join(words[en] for en in parts),
+                           'keys': ''.join(letters[marks.index(m)] for en in parts for m in words[en].split(' '))}
+                          for ko, parts in COMPOUND.items() if sum(len(words[en].split(' ')) for en in parts) <= 3],
+            'pua': f'U+{PUA:04X}–U+{PUA + len(marks) - 1:04X}'}
     json.dump(info, open(os.path.join(a.out, 'font.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'{gen}세대 · 글자 {len(marks)}자 · 말 {len(ORDER)}개')
 

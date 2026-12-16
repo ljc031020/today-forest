@@ -44,7 +44,7 @@ a{color:inherit}
 #out.grid{font-family:"OFD Grid"}
 .cap{font-size:13px;color:var(--t3);line-height:1.55;margin-top:8px}
 .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.key{background:var(--surface);border-radius:16px;padding:14px 12px 12px;display:grid;justify-items:center;gap:4px;text-align:center}
+.key{border:0;font:inherit;color:inherit;cursor:pointer;background:var(--surface);border-radius:16px;padding:14px 12px 12px;display:grid;justify-items:center;gap:4px;text-align:center}
 .key .g{font-family:"OFD Grid";font-size:72px;line-height:1}
 .key kbd{font:700 14px var(--mono);background:var(--fill);border-radius:6px;padding:2px 8px}
 .key b{font-size:14px}
@@ -68,13 +68,13 @@ td.k{font:600 14px var(--mono);color:var(--t2)}
     <div>
       <p class="kk" id="kk">기말 결과물 · 글꼴</p>
       <h1>점 섬 글꼴. <span>한글로 치면 점 섬의 말이 나온다.</span></h1>
-      <p id="lead">점 섬 3의 AI들이 만든 글자를 모양 그대로 글꼴 파일로 옮겼다. 글자를 고르거나 다듬지 않았다. ‘숲’, ‘나무’, ‘큰 불’처럼 말 12개를 한글로 치면 합자로 바뀌고, 영문 a–j에는 글자 하나씩이 들어 있다.</p>
+      <p id="lead">점 섬 3의 AI들이 만든 글자를 모양 그대로 글꼴 파일로 옮겼다. 글자를 고르거나 다듬지 않았다. ‘숲’, ‘나무’, ‘큰 불’처럼 말 12개와 불바다 · 산불 같은 합성어를 한글로 치면 낱말일 때만 점 섬의 말로 바뀐다. 그 밖의 한글은 평소 글자 그대로, 영문은 건드리지 않는다.</p>
       <div class="dl"><a href="font/OneulForestDots-Line.ttf" download>Line.ttf 받기</a><a class="s" href="font/OneulForestDots-Grid.ttf" download>Grid.ttf 받기 (점 포함)</a></div>
     </div>
     <div class="big" aria-hidden="true">숲</div>
   </section>
 
-  <section class="sec"><h2>써 보기. <span>한글로 말을 치거나, a–j를 눌러 보세요.</span></h2>
+  <section class="sec"><h2>써 보기. <span>한글로 말이나 문장을 쳐 보세요.</span></h2>
     <div class="tester">
       <div class="bar">
         <button data-s="line" aria-pressed="true">Line</button><button data-s="grid" aria-pressed="false">Grid</button>
@@ -83,14 +83,16 @@ td.k{font:600 14px var(--mono);color:var(--t2)}
       </div>
       <input id="in" value="숲 나무 물 바다 불 큰 불 화산 산 사람 군중 집 마을" aria-label="쓸 글">
       <div id="out" aria-live="polite"></div>
-      <p class="cap">한 글자 말(숲·물·불·산·집)은 합자 없이 바로 나온다. 여러 글자 말을 이루는 음절(나·무·바·다 등 12자)은 혼자 치면 빈 3×3 점 — 아직 뜻이 없는 자리. 그 밖의 글자는 이 글꼴에 없어서 기본 글꼴로 보인다.</p>
+      <p class="cap">말로 바뀌는 건 낱말일 때만: 띄어 쓴 말, 또는 말 + 조사(숲에, 불이, 바다에서). 산책의 ‘산’, 물건의 ‘물’처럼 다른 낱말 속 음절은 평소 한글(Pretendard, KS X 1001 2,350자)로 보인다. 영문 · 숫자는 이 글꼴에 없어서 기본 글꼴로 보인다.</p>
     </div></section>
 
-  <section class="sec"><h2>글자 한 벌. <span>태어난 순서대로 a부터.</span></h2>
+  <section class="sec"><h2>글자 한 벌. <span>태어난 순서대로 a부터. 누르면 써 보기 칸에 들어간다.</span></h2>
     <div class="keys" id="keys"></div></section>
 
   <section class="sec"><h2>말 12개. <span>한글로 치면 이렇게 바뀐다.</span></h2>
-    <table id="words"></table>
+    <table id="words"></table></section>
+  <section class="sec"><h2>합성어. <span>말이 되는 낱말만, AI의 말 두 개를 이어 쓴 모양.</span></h2>
+    <table id="comps"></table>
     <p class="note" id="note"></p></section>
 
   <div class="foot"><span id="ver"></span><a href="dictionary.html">말의 사전 →</a><a href="specimen.html">문자 표본 →</a></div>
@@ -109,12 +111,15 @@ document.querySelectorAll('.bar > button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.bar > button').forEach(x => x.setAttribute('aria-pressed', x === b));
   $('#out').classList.toggle('grid', b.dataset.s === 'grid');
 });
-const samples = ['숲 나무 물 바다 불 큰 불 화산 산 사람 군중 집 마을', '사람 군중 집 마을', '물 바다 숲 나무', 'abcdefghij', '숲숲숲 사람사람'];
-$('#chips').innerHTML = samples.map((s, i) => `<button data-i="${i}">${i === 3 ? 'a–j' : esc(s.split(' ').slice(0, 2).join(' '))}…</button>`).join('');
+const samples = ['숲 나무 물 바다 불 큰 불 화산 산 사람 군중 집 마을', '불바다 산불 바닷물 물불', '숲에 불이 나서 불바다가 됐다', '산책하다 물건을 샀다'];
+$('#chips').innerHTML = samples.map((s, i) => `<button data-i="${i}">${esc(s.split(' ').slice(0, 2).join(' '))}…</button>`).join('');
 $('#chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('#in').value = samples[b.dataset.i]; draw(); } };
-$('#keys').innerHTML = F.letters.map((l, i) => `<div class="key"><span class="g">${l.key}</span><kbd>${l.key}</kbd><b>${l.words.map(esc).join(' · ')}</b><small>${String(i + 1).padStart(2, '0')} · ${l.born}세대~</small></div>`).join('');
-$('#words').innerHTML = '<tr><th>한글로 치면</th><th>점 섬의 말</th><th>a–j로 치면</th><th>획</th></tr>' + F.words.map(w => `<tr><td class="ko">${esc(w.ko)}</td><td class="gl">${esc(w.ko)}</td><td class="k">${w.keys}</td><td class="k">${esc(w.msg.replace(/\./g, '·'))}</td></tr>`).join('');
-$('#note').innerHTML = `<b>만든 방법</b> — 점 섬 3 ${F.gen}세대에 쓰인 서로 다른 글자 ${F.letters.length}개를 3×3 점 위치 그대로 외곽선으로 바꿨다. 획 굵기와 둥근 끝만 정했고, 모양·순서·조합은 AI가 정한 그대로다. 운영이 계속되는 동안 글자가 바뀌므로, 최종 글꼴은 발표 전날 세대로 다시 뽑는다 (tools/make_font.py).`;
+const pua = i => String.fromCharCode(0xE000 + i);
+$('#keys').innerHTML = F.letters.map((l, i) => `<button class="key" data-i="${i}"><span class="g">${pua(i)}</span><kbd>${l.key} · ${l.pua}</kbd><b>${l.words.map(esc).join(' · ')}</b><small>${String(i + 1).padStart(2, '0')} · ${l.born}세대~</small></button>`).join('');
+$('#keys').onclick = e => { const b = e.target.closest('.key'); if (b) { $('#in').value += pua(+b.dataset.i); draw(); } };
+$('#words').innerHTML = '<tr><th>한글로 치면</th><th>점 섬의 말</th><th>글자 번호</th><th>획</th></tr>' + F.words.map(w => `<tr><td class="ko">${esc(w.ko)}</td><td class="gl">${esc(w.ko)}</td><td class="k">${w.keys}</td><td class="k">${esc(w.msg.replace(/\./g, '·'))}</td></tr>`).join('');
+$('#comps').innerHTML = '<tr><th>한글로 치면</th><th>점 섬의 말</th><th>이어 쓴 말</th><th>글자 번호</th></tr>' + (F.compounds || []).map(w => `<tr><td class="ko">${esc(w.ko)}</td><td class="gl">${esc(w.ko)}</td><td>${w.parts.map(esc).join(' + ')}</td><td class="k">${w.keys}</td></tr>`).join('');
+$('#note').innerHTML = `<b>만든 방법</b> — 점 섬 3 ${F.gen}세대에 쓰인 서로 다른 글자 ${F.letters.length}개를 3×3 점 위치 그대로 외곽선으로 바꿨다. 획 굵기와 둥근 끝만 정했고, 모양·순서·조합은 AI가 정한 그대로다. 운영이 계속되는 동안 글자가 바뀌므로, 최종 글꼴은 발표 전날 세대로 다시 뽑는다 (tools/make_font.py). 평소 한글은 Pretendard(© Kil Hyung-jin, SIL OFL 1.1)에서 2,350자를 가져왔고, 글꼴 전체도 OFL 1.1로 배포한다. 글자 하나씩은 사용자 영역 ${F.pua}에 있다.`;
 })();
 </script>
 </body>
